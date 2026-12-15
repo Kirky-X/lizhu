@@ -7,6 +7,8 @@ lizhu 是一个面向 AI agent 的统一文档数字化 skill，以 [Microsoft m
 
 核心原则：**主路径优先**——能走 markitdown 的格式一律走 markitdown；论文/公式/扫描版 PDF、二维码、OCR 文字识别、章节拆分 EPUB 才走各自的专用子命令。完整路由表与流程文档见 [SKILL.md](SKILL.md)。
 
+只转换或修复格式用离朱；提炼笔记用仓颉，学术写作与同行评审用刘向。PDF 的默认模式和轻量模式不会上传文件。经授权可显式指定 MinerU，或在自动模式加 `--allow-remote` 允许按需上传。
+
 ## 安装
 
 ### 方式一：通过 `skills` 包安装（推荐）
@@ -51,7 +53,7 @@ git clone https://github.com/Kirky-X/lizhu.git
 | markitdown | `markitdown[all]` / `openai`(LLM 描述)             | `OPENAI_API_KEY`（仅 --llm-model 时必需）|
 | qr         | `pillow`, `zxing-cpp`                               | 无                                       |
 | ocr        | `openai`                                            | `DEEPSEEK_OCR_API_KEY`（必需）           |
-| pdf        | `PyMuPDF`, `requests`                               | `MINERU_API_KEY`（仅 MinerU 模式必需）   |
+| pdf        | `PyMuPDF`，仅 MinerU 需 `requests`                   | `MINERU_API_KEY`（仅 MinerU 模式必需）   |
 | epub       | `ebooklib`, `beautifulsoup4`, `markdownify`, `lxml` | 无                                       |
 | normalize  | `mdformat`, `mdformat-gfm`, `mdformat-frontmatter`  | 无                                       |
 

@@ -8,7 +8,7 @@
 任意文档输入？
 ├─ 主路径：markitdown 单步转换 → 输出 .md
 ├─ 高质量路径：markitdown 转换 → normalize 语义修复 → 输出 .md
-├─ 失败/需要精细公式 OCR → 回退 pdf(MinerU) / ocr(DeepSeek-OCR-2)
+├─ 失败/需要精细公式 OCR → 先尝试本地 pdf；获准上传后才可用 MinerU 或外部 OCR
 └─ 图片二维码 → qr 子命令（不归 markitdown）
 ```
 
@@ -266,7 +266,7 @@ python3 scripts/markitdown-convert/main.py "https://www.youtube.com/watch?v=dQw4
 - **禁止**在 markitdown 转换失败后吞掉异常继续输出空 Markdown —— 必须报 `ConvertError` 并退出码 2
 - **禁止**硬编码 API KEY —— `OPENAI_API_KEY` / `MARKITDOWN_LLM_API_KEY` 必须从环境变量读
 - **禁止**对图片输入跳过用户意图确认 —— 同 SKILL.md 反例 #2，markitdown 不替代 qr/ocr 的意图路由
-- **禁止**对扫描版 PDF 强行用 markitdown —— 公式/复杂表格场景应回退 pdf(MinerU 精准模式)
+- **禁止**对扫描版 PDF 强行用 markitdown —— 先说明本地提取局限；经授权后才可转入 MinerU 精准模式
 - **禁止**用 markitdown 处理目录 —— 仅文件/URL，目录递归请用其他工具
 - **禁止**把 markitdown `--normalize` 与 normalize 子命令同时叠加使用 —— 二选一，避免重复语义修复
 

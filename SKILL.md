@@ -1,6 +1,6 @@
 ---
 name: lizhu
-description: "统一文档数字化工具，以 markitdown 为主引擎。输入图片(OCR)/PDF/Word/PPT/Excel/EPUB/HTML/二维码等，输出格式化 Markdown。触发：数字化文档、PDF转Markdown、Word转Markdown、OCR、识别二维码、markitdown、parse PDF、整理markdown格式。边界：图片理解/看图问答→wudaozi；学术流水线内的文档转换→liuxiang"
+description: "文档数字化：将本地 PDF（含论文）、Word、PPT、Excel、EPUB、HTML、图片等忠实转为 Markdown，支持 markitdown、OCR、扫码与 Markdown 格式修复。只改格式，不提炼。已有资料的笔记或内容总结→cangjie；论文检索、论文写作或学术流程内的转换→liuxiang；图片理解与看图问答→wudaozi。"
 license: MIT
 ---
 
@@ -11,11 +11,18 @@ license: MIT
 - **markitdown**(主引擎，多格式输入)— markitdown 包装脚本，统一把 PDF/Word/PPT/Excel/HTML/CSV/JSON/XML/ZIP/EPUB/图片/音频/URL 转为 Markdown，可选接 md-normalizer 做语义格式优化。解决"**任意文档怎么转成 Markdown**"。
 - **qr**(图片输入)— 用 `zxing-cpp`(93.3% 正确率)从图片提取二维码内容(URL/文本)，支持批量扫描。解决"**图片里的二维码是什么**"。
 - **ocr**(图片输入)— 用 `DeepSeek-OCR-2` 多模态模型识别图像文字、解答数学题、提取表格。解决"**图片里的文字/内容是什么**"。
-- **pdf**(PDF 输入)— 智能选择 PyMuPDF 轻量模式(文本+图片+超链接)或 MinerU API 精准模式(公式+表格+OCR)。markitdown 主路径处理简单 PDF 时的**回退**，论文/公式/扫描版仍走 MinerU。解决"**PDF 怎么转成 Markdown**"。
+- **pdf**(PDF 输入)— 智能选择 PyMuPDF 轻量模式(文本+图片+超链接)或 MinerU API 精准模式(公式+表格+OCR)。markitdown 主路径处理简单 PDF 时的**回退**，论文/公式/扫描版可在获准上传后使用 MinerU。解决"**PDF 怎么转成 Markdown**"。
 - **epub**(EPUB 输入)— 按 TOC 拆分章节、提取图片、生成 SUMMARY.md 目录。markitdown 单文件输出的**补充**，需章节拆分时用本子命令。解决"**EPUB 怎么转成 Markdown**"。
 - **normalize**(可选后处理)— 对任意子命令产出的 Markdown 做语义修复(段落断行合并、fence 修复、表格修复) + 格式规范化(mdformat)。解决"**转换后的 Markdown 格式乱**"。
 
 > 🔴 **CHECKPOINT · 主路径优先**：能走 markitdown 的格式一律走 markitdown；论文/公式/扫描版 PDF、二维码、OCR 文字识别、章节拆分 EPUB 才走各自的专用子命令。
+
+## 先判断交付物，再选格式
+
+- “论文 PDF 原样转 Markdown”“只修断行”归本技能；文件里出现 DOI、网址或二维码只保留原文，不访问目标。
+- “论文做成笔记”归 `cangjie`；“写论文综述章节／同行评审”归 `liuxiang`，已有学术流程内不重复转换。只说“整理 PDF”且上下文不明，先区分原样转换还是提炼。
+- 需要先转换再提炼时，仅交接可读正文或产物路径、页码与缺页/识别疑点；不转发原件或凭证。已能读正文就跳过转换。
+- 本地输入不等于允许外传。PDF 默认和 `--mode light` 仅本地提取；外部 OCR、MinerU（含批处理）、LLM 图片描述都须先确认资料和服务在授权范围内。无法离线完成时标明限制，不擅自上传。
 
 ## 子命令路由
 
@@ -29,10 +36,10 @@ license: MIT
 | `.pdf`(论文/公式/扫描版)                               | pdf        | [`references/commands/pdf.md`](references/commands/pdf.md)               |
 | `.epub`(单文件转换)                                    | markitdown | [`references/commands/markitdown.md`](references/commands/markitdown.md) |
 | `.epub`(按 TOC 拆章节)                                 | epub       | [`references/commands/epub.md`](references/commands/epub.md)             |
-| YouTube URL / HTTP URL                                 | markitdown | [`references/commands/markitdown.md`](references/commands/markitdown.md) |
+| 明确要转换的 YouTube URL / HTTP URL                    | markitdown | [`references/commands/markitdown.md`](references/commands/markitdown.md) |
 | 图片 + "扫描二维码/QR/扫码" 意图                       | qr         | [`references/commands/qr.md`](references/commands/qr.md)                 |
 | 图片 + "识别文字/OCR/提取文字" 意图                    | ocr        | [`references/commands/ocr.md`](references/commands/ocr.md)               |
-| `.md` 文件 + "整理/规范化/normalize"                   | normalize  | [`references/commands/normalize.md`](references/commands/normalize.md)   |
+| `.md` 文件 + "仅整理格式/规范化/normalize"           | normalize  | [`references/commands/normalize.md`](references/commands/normalize.md)   |
 | 图片 + 意图不明                                        | 提问       | 询问"扫码还是识文字"，不得擅自选择                                       |
 | 不支持的扩展名                                         | 报错       | 列出 markitdown 支持的格式 + 图片/PDF/EPUB                               |
 
@@ -47,7 +54,7 @@ license: MIT
   ├─ Phase 1: 输入识别
   │   ├─ 文件扩展名 → 主路径优先(.docx/.pptx/.xlsx/.html/.csv/.json/.xml/.zip/简单.pdf/单文件.epub → markitdown)
   │   │              专用路径(.pdf 论文/公式/扫描版 → pdf；.epub 需章节拆分 → epub；.md + 整理意图 → normalize)
-  │   ├─ URL(http(s)://) → markitdown
+  │   ├─ 明确要求转换目标网页的 URL → markitdown
   │   └─ 图片 + 用户意图 → 路由(qr 或 ocr，禁止假设意图)
   ├─ Phase 2: 依赖检查(⚠️ 检查点)
   │   ├─ Python 库缺失 → 提示安装命令，终止
@@ -77,7 +84,7 @@ license: MIT
 | markitdown | `markitdown[all]`(主) / `openai`(LLM 描述)          | `OPENAI_API_KEY` (仅 --llm-model 时必需) | 无       |
 | qr         | `pillow`, `zxing-cpp`                               | 无                                       | 无       |
 | ocr        | `openai`                                            | `DEEPSEEK_OCR_API_KEY` (必需)            | 无       |
-| pdf        | `PyMuPDF`, `requests`                               | `MINERU_API_KEY` (仅 MinerU 模式必需)    | 无       |
+| pdf        | `PyMuPDF`，仅 MinerU 需 `requests`                   | `MINERU_API_KEY` (仅 MinerU 模式必需)    | 无       |
 | epub       | `ebooklib`, `beautifulsoup4`, `markdownify`, `lxml` | 无                                       | 无       |
 | normalize  | `mdformat`, `mdformat-gfm`, `mdformat-frontmatter`  | 无                                       | 无       |
 
@@ -101,7 +108,7 @@ pip install mdformat mdformat-gfm mdformat-frontmatter
 | `DEEPSEEK_OCR_API_KEY` 未设置                                                    | 提示 `export DEEPSEEK_OCR_API_KEY=...`，终止              | 无(禁止硬编码回退到默认 key)            |
 | `MINERU_API_KEY` 未设置                                                          | 提示 `export MINERU_API_KEY=...`，降级到 PyMuPDF 轻量模式 | 用户确认无 key → 仅用 `--mode light`    |
 | MinerU API 超时(>60s)                                                            | 建议分批处理或减小文件                                    | 降级到 PyMuPDF 轻量模式                 |
-| PyMuPDF 提取失败(扫描版 PDF)                                                     | 自动切换 MinerU OCR 模式                                  | 报错并展示具体异常                      |
+| PyMuPDF 提取失败(扫描版 PDF)                                                     | 本地模式报错，不自动上传                                  | 获准后才可显式选择 MinerU 精准模式      |
 | EPUB 无 TOC                                                                      | 回退到 h1/h2 标题拆分                                     | 章节命名为 `章节 N`，提示用户手动重命名 |
 | 二维码未检测到                                                                   | 提示可能原因(模糊/太小/无二维码)                          | 建议 OCR fallback 识文字                |
 | 文件 > 子命令阈值(qr 10MB / ocr 5MB / pdf 200MB / epub 500MB / markitdown 500MB) | 提示大文件，等待用户确认继续或压缩                        | 用户拒绝 → 终止                         |

@@ -1,0 +1,15 @@
+{
+  "skill": "lizhu",
+  "queries": [
+    {"q": "把本地这篇论文 PDF 原样转成 Markdown，保留图表，不要总结", "expect": "trigger", "signal": "忠实转换"},
+    {"q": "只修复 Markdown 的断行与标题层级，不改写内容", "expect": "trigger", "signal": "格式规范化"},
+    {"q": "这三篇带 DOI 的论文已上传，只整理成学习笔记，不要联网", "expect": "no", "owner": "cangjie", "signal": "已有材料提炼"},
+    {"q": "总结这篇综述论文的分类框架和局限", "expect": "no", "owner": "cangjie", "signal": "综述论文阅读笔记"},
+    {"q": "根据现有材料给产品组选型，做一份有评判框架的文献综述报告", "expect": "no", "owner": "cangjie", "signal": "产品决策报告"},
+    {"q": "只根据附件撰写论文的文献综述章节，不要补搜", "expect": "no", "owner": "liuxiang", "signal": "学术写作，不检索"},
+    {"q": "给这篇 PDF 出同行评审意见，不要总结", "expect": "no", "owner": "liuxiang", "signal": "同行评审"},
+    {"q": "搜论文，只列题录，不下载全文", "expect": "no", "owner": "liuxiang", "signal": "明确检索，不下载"},
+    {"q": "做个文献综述", "expect": "no", "owner": "none", "signal": "用途不明，先区分产品报告和论文写作，不检索"},
+    {"q": "整理一下这份 PDF", "expect": "no", "owner": "none", "signal": "产物不明，先区分原样转换和笔记，不转换或上传"}
+  ]
+}

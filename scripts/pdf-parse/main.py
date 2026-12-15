@@ -2,7 +2,7 @@
 """
 PDF Parse Skill - 智能PDF解析脚本
 
-根据文档复杂度自动选择最优解析方案：
+根据文档复杂度推荐解析方案，默认不上传：
 - 轻量模式：PyMuPDF 快速提取（文本+图片+超链接）
 - MinerU轻量API：表格识别，无公式
 - MinerU精准API：公式+表格+OCR，论文级解析
@@ -17,19 +17,14 @@ import re
 from pathlib import Path
 from typing import Optional, Dict, Any, List
 
-# PyMuPDF for lightweight extraction (fitz)
 try:
-    import fitz  # PyMuPDF
+    import pymupdf as fitz
 except ImportError:
-    print("[Error] PyMuPDF not installed. Run: pip install pymupdf")
-    sys.exit(1)
-
-# requests for API calls
-try:
-    import requests
-except ImportError:
-    print("[Error] requests not installed. Run: pip install requests")
-    sys.exit(1)
+    try:
+        import fitz  # PyMuPDF before the package rename
+    except ImportError:
+        print("[Error] PyMuPDF not installed. Run: pip install pymupdf")
+        sys.exit(1)
 
 
 # ============================================================================
@@ -250,6 +245,7 @@ def parse_with_pymupdf(
     print("[Info] Using PyMuPDF lightweight mode...")
 
     markdown_lines = []
+    has_content = False  # Generated page headings alone are not a conversion.
 
     # Prepare image output directory
     if extract_images:
@@ -275,6 +271,7 @@ def parse_with_pymupdf(
             # Extract text
             text = page.get_text()
             if text.strip():
+                has_content = True
                 markdown_lines.append(text.strip())
                 markdown_lines.append("\n")
 
@@ -285,6 +282,7 @@ def parse_with_pymupdf(
                 for link in links:
                     uri = link.get("uri", "")
                     if uri:
+                        has_content = True
                         # Try to get the link text by position
                         rect = link.get("rect")
                         if rect:
@@ -320,6 +318,7 @@ def parse_with_pymupdf(
                                 with open(img_path, "wb") as f:
                                     f.write(image_bytes)
 
+                                has_content = True
                                 # Add to markdown
                                 markdown_lines.append(
                                     f"![Image {img_index + 1}](images/{img_filename})"
@@ -340,6 +339,8 @@ def parse_with_pymupdf(
         print(f"[Error] PyMuPDF extraction failed: {e}")
         return ""
 
+    if not has_content:
+        return ""
     result = "\n".join(markdown_lines)
 
     # Write to output file if specified
@@ -382,6 +383,12 @@ def parse_with_mineru(
     if not MINERU_API_KEY:
         print("[Error] MINERU_API_KEY environment variable not set")
         print("[Hint] Run: export MINERU_API_KEY='your-api-key'")
+        return ""
+
+    try:
+        import requests
+    except ImportError:
+        print("[Error] MinerU mode requires requests. Run: pip install requests")
         return ""
 
     print(f"[Info] Using MinerU batch API ({mode} mode)...")
@@ -651,9 +658,11 @@ def parse_pdf(
     language: str = DEFAULT_LANGUAGE,
     output_path: Optional[str] = None,
     extract_images: bool = True,
+    *,
+    allow_remote: bool = False,
 ) -> str:
     """
-    Parse PDF with automatic mode selection.
+    Parse PDF with local-only defaults. Explicit mineru-* modes request upload.
 
     Args:
         filepath: Input file path
@@ -661,6 +670,7 @@ def parse_pdf(
         language: Document language
         output_path: Output file path (optional)
         extract_images: Whether to extract images in light mode (default: True)
+        allow_remote: Permit automatic MinerU selection/fallback in auto mode only.
 
     Returns markdown-formatted content.
     """
@@ -685,6 +695,12 @@ def parse_pdf(
         print(f"[Info] Text quality: {doc_type['text_quality']}")
 
         selected_mode = doc_type["recommended_mode"]
+        if selected_mode != "light" and not allow_remote:
+            print(f"[Info] Recommended {selected_mode}; no upload authorized. Trying local extraction only.")
+            if Path(filepath).suffix.lower() != ".pdf":
+                print("[Error] For local non-PDF files use the appropriate document converter.")
+                return ""
+            selected_mode = "light"
         print(f"[Info] Selected mode: {selected_mode}")
     else:
         selected_mode = mode
@@ -694,11 +710,10 @@ def parse_pdf(
         result = parse_with_pymupdf(filepath, output_path, extract_images)
         if result:
             return result
-        print("[Info] PyMuPDF returned no content, falling back to MinerU OCR mode")
-        fallback = parse_with_mineru(filepath, "light", language, output_path)
-        if fallback:
-            return fallback
-        print("[Error] Both PyMuPDF and MinerU extraction failed")
+        if mode == "auto" and allow_remote:
+            print("[Info] No local content; using authorized MinerU OCR fallback.")
+            return parse_with_mineru(filepath, "precision", language, output_path)
+        print("[Error] No local content extracted. No upload attempted.")
         return ""
     elif selected_mode == "mineru-light":
         return parse_with_mineru(filepath, "light", language, output_path)
@@ -716,11 +731,12 @@ def parse_pdf(
 
 def main():
     parser = argparse.ArgumentParser(
-        description="PDF Parse Skill - Intelligent PDF parsing with automatic mode selection",
+        description="PDF parser: auto and light are local by default; mineru-* uploads input.",
+        allow_abbrev=False,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  # Auto detect and parse
+  # Local parsing; add --allow-remote only if uploading to MinerU is authorized
   python3 main.py "paper.pdf" --mode auto
 
   # Lightweight extraction (PyMuPDF - text + images + links)
@@ -742,7 +758,11 @@ Examples:
         "--mode",
         choices=["auto", "light", "mineru-light", "mineru-precision"],
         default="auto",
-        help="Parsing mode (default: auto)",
+        help="auto: local unless --allow-remote; light: local only; mineru-*: upload",
+    )
+    parser.add_argument(
+        "--allow-remote", action="store_true",
+        help="Permit auto mode to upload this file to MinerU if needed",
     )
     parser.add_argument(
         "--language", default=DEFAULT_LANGUAGE, help="Document language (default: zh)"
@@ -755,6 +775,8 @@ Examples:
     )
 
     args = parser.parse_args()
+    if args.allow_remote and args.mode != "auto":
+        parser.error("--allow-remote applies only to --mode auto")
 
     # Execute parsing
     result = parse_pdf(
@@ -763,6 +785,7 @@ Examples:
         language=args.language,
         output_path=args.output,
         extract_images=not args.no_images,
+        allow_remote=args.allow_remote,
     )
 
     if result:

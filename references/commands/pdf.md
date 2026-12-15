@@ -1,16 +1,16 @@
 # pdf 子命令 —— PDF 智能解析
 
-根据文档复杂度自动选择 PyMuPDF 轻量模式或 MinerU API 精准模式。
+默认只在本地提取。涉及 MinerU 的命令会向服务发送文件名与原件，须有针对该资料的上传授权；已设置 API Key 不是授权。文件中的 DOI 和超链接不自动访问。
 
 ## TL;DR
 
 ```
 PDF文件？
 ├─ 简单文本PDF → PyMuPDF 快速提取(文本+图片+超链接)
-├─ 论文/图表/公式 → MinerU API 精准解析
+├─ 论文/图表/公式 → 本地先提取；获准后可选 MinerU API
 │   ├─ 轻量模式 → enable_formula=False, enable_table=True
 │   └─ 精准模式 → enable_formula=True, enable_table=True, is_ocr=True
-└─ 扫描版PDF → MinerU OCR 模式
+└─ 扫描版PDF → 图片不等于 OCR 文本；获准后可选 MinerU 精准模式
 ```
 
 ## 功能
@@ -31,7 +31,8 @@ PDF文件？
 **Step 1.0** — 依赖检查(⚠️ 检查点)
 
 ```bash
-python3 -c "import fitz; print('PyMuPDF OK')" 2>/dev/null || echo "pip install pymupdf"
+python3 -c "import pymupdf" 2>/dev/null || python3 -c "import fitz" 2>/dev/null || echo "pip install pymupdf"
+# 仅使用 MinerU 时检查 requests
 python3 -c "import requests; print('requests OK')" 2>/dev/null || echo "pip install requests"
 ```
 
@@ -56,15 +57,11 @@ python3 -c "import requests; print('requests OK')" 2>/dev/null || echo "pip inst
 
 统计图片数量、超链接数量、文本长度，检测公式特征(`\frac`、`\sum`、`\int` 等 LaTeX 残留)。
 
-**Step 2.2** — 类型判断
+**Step 2.2** — 推荐模式与执行权限分开判断
 
-| 检测条件             | 文档类型      | 解析方案        |
-| -------------------- | ------------- | --------------- |
-| 有图片 + 有公式特征  | 论文/学术文档 | MinerU 精准模式 |
-| 有表格 + 复杂布局    | 图表文档      | MinerU 精准模式 |
-| 无图片/表格 + 纯文本 | 简单 PDF      | PyMuPDF 轻量模式 |
-| PyMuPDF 提取失败     | 扫描版 PDF    | MinerU OCR 模式 |
-| 手写/低质量扫描      | 特殊文档      | MinerU OCR 模式 |
+- 预扫前 3 页总文本不足 100 字符或包含公式特征时推荐精准模式；预扫异常时推荐 MinerU 轻量模式；其余推荐本地轻量。很短的可读文件也可能命中，不能据此宣称已扫描或已 OCR。
+- 默认 `auto` 只执行本地提取；`light` 不做推荐且绝不切换云端。只提取到图片/链接时如实说明，不算完成文字识别。
+- `auto --allow-remote` 在用户已授权上传时启用自动选择；本地提取为空时可回退 MinerU 精准模式。显式 `mineru-*` 和批处理脚本本身就是上传请求，不需要此参数。
 
 ### Phase 3: 执行解析(⚠️ 检查点)
 
@@ -108,7 +105,7 @@ python3 scripts/pdf-parse/main.py <pdf_path> --mode mineru-precision
 python3 scripts/pdf-parse/main.py <pdf_path> --mode auto
 ```
 
-⚠️ **检测结果确认**：显示检测到的文档类型与推荐模式，用户可手动指定其他模式。
+若已获准按需上传，使用 `--mode auto --allow-remote`。本地失败时先说明未提取内容的原因，不以重试为由代替用户授权。
 
 #### 大 PDF 批处理(>200 页)
 
@@ -170,7 +167,7 @@ PyMuPDF 轻量模式输出一般较干净，normalize 为可选；MinerU 模式�
 | 文件过大(>200MB)      | 建议分割后重试                     | 无               |
 | API 连接失败          | 检查网络，重试或降级轻量模式       | PyMuPDF 轻量模式 |
 | API 超时(>60s)        | 建议使用更小文件或分页处理         | 无               |
-| PyMuPDF 提取失败      | 自动切换 MinerU OCR 模式           | MinerU OCR 模式  |
+| PyMuPDF 提取失败      | 本地模式失败退出，不上传           | 仅授权的 auto 可回退 MinerU 精准模式 |
 | 图片提取失败          | 跳过该图片，继续提取其他内容       | 继续解析         |
 | 图片目录创建失败      | 提示权限问题，建议指定其他输出目录 | 用户确认后重试   |
 | 超链接提取失败        | 跳过超链接，仅输出文本             | 继续解析         |
@@ -193,6 +190,7 @@ PyMuPDF 轻量模式输出一般较干净，normalize 为可选；MinerU 模式�
 | ------------- | -------------------------------------------------- | ---------- |
 | `filepath`    | 输入文件路径                                       | 全部       |
 | `--mode`      | 解析模式：auto/light/mineru-light/mineru-precision | 全部       |
+| `--allow-remote` | 获准后按需上传至 MinerU，默认关闭 | auto |
 | `--language`  | 文档语言：zh/en/ja/ko/fr/de(默认 zh)              | MinerU API |
 | `--output`    | 输出文件路径(默认 stdout)                          | 全部       |
 | `--no-images` | 跳过图片提取，仅文本+超链接                        | light      |
@@ -220,13 +218,13 @@ python3 scripts/pdf-parse/main.py "document.pdf" --mode light
 # 轻量模式跳过图片
 python3 scripts/pdf-parse/main.py "document.pdf" --mode light --no-images
 
-# 强制精准模式(论文)
+# 强制精准模式(仅获准上传的论文)
 python3 scripts/pdf-parse/main.py "paper.pdf" --mode mineru-precision --language en
 
 # 输出到指定文件
 python3 scripts/pdf-parse/main.py "paper.pdf" --output "output.md"
 
-# 大 PDF 批处理
+# 大 PDF 批处理(仅获准上传的文件)
 python3 scripts/pdf-parse/mineru_batch.py "big_book.pdf"
 python3 scripts/pdf-parse/mineru_batch.py "/path/to/pdfs/" "/path/to/output/"
 
