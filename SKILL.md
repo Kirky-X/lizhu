@@ -2,6 +2,8 @@
 name: lizhu
 description: "文档数字化：将本地 PDF（含论文）、Word、PPT、Excel、EPUB、HTML、图片等忠实转为 Markdown，支持 markitdown、OCR、扫码与 Markdown 格式修复。只改格式，不提炼。已有资料的笔记或内容总结→cangjie；论文检索、论文写作或学术流程内的转换→liuxiang；图片理解与看图问答→wudaozi。"
 license: MIT
+metadata:
+  version: "0.1.2"
 ---
 
 # 离朱 (lizhu) —— 统一文档数字化技能
