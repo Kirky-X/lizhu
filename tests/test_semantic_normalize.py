@@ -45,3 +45,20 @@ class TestListContinuation:
 
     def test_unindented_not_continuation(self):
         assert sn.is_list_continuation("- 第一项", "普通正文") is False
+
+
+class TestCodeFences:
+    def test_valid_fence_keeps_code_headings_and_shorter_inner_delimiter(self):
+        text = "~~~~text\n# a comment\n~~~\nnot a paragraph\n~~~~"
+        stats = make_stats()
+        assert sn.semantic_normalize(text, stats) == text
+        assert stats.fence_repairs == 0
+
+    def test_unclosed_tilde_fence_keeps_matching_delimiter(self):
+        assert sn.semantic_normalize("~~~~\nvalue", make_stats()) == "~~~~\nvalue\n~~~~"
+
+    def test_bare_initial_backticks_are_a_fence_not_front_matter(self):
+        text = "```\n# code comment\n```"
+        stats = make_stats()
+        assert sn.semantic_normalize(text, stats) == text
+        assert stats.fence_repairs == 0

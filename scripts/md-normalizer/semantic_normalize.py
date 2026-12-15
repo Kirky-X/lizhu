@@ -41,7 +41,7 @@ HTML_BLOCK_RE  = re.compile(r"^<[a-zA-Z/!]")
 FENCE_OPEN_RE  = re.compile(r"^(`{3,}|~{3,})(.*)")
 LINK_DEF_RE    = re.compile(r"^\[.*?\]:")
 FOOTNOTE_RE    = re.compile(r"^\[\^.*?\]:")
-FRONT_SEP_RE   = re.compile(r"^(---|`{3}|\.\.\.)\s*$")
+FRONT_SEP_RE   = re.compile(r"^(---|\.\.\.)\s*$")
 EXPLICIT_BR_RE = re.compile(r"  $|\\$")
 
 # A line is "table-like" if it has >= 2 pipe characters OR starts/ends with pipe
@@ -71,7 +71,7 @@ def normalize_fence_opener(line: str) -> str:
     if not m:
         return line
     lang = m.group(2).strip()
-    return f"```{lang}" if lang else "```"
+    return m.group(1) + lang
 
 
 def is_table_like(line: str) -> bool:
@@ -188,7 +188,8 @@ def semantic_normalize(text: str, stats: Stats) -> str:
     result: list[str] = []
 
     in_fence = False
-    fence_char = ""
+    fence_marker = ""
+    fence_close = None
     in_front_matter = False
     front_matter_done = False
 
@@ -209,7 +210,7 @@ def semantic_normalize(text: str, stats: Stats) -> str:
         line = raw
 
         # ---- Front matter -------------------------------------------------
-        if not front_matter_done and i == 0 and FRONT_SEP_RE.match(line):
+        if not front_matter_done and i == 0 and line.rstrip() == "---":
             in_front_matter = True
             front_matter_done = True
             result.append(line)
@@ -226,28 +227,26 @@ def semantic_normalize(text: str, stats: Stats) -> str:
 
         if not in_fence and fence_match:
             flush_table()
-            char = fence_match.group(1)[0]
+            fence_marker = fence_match.group(1)
+            close_re = re.compile(r"^ {0,3}" + re.escape(fence_marker[0]) + "{%d,}" % len(fence_marker) + r"\s*$")
+            fence_close = next((j for j in range(i + 1, len(lines)) if close_re.match(lines[j])), None)
             normalized = normalize_fence_opener(line)
             if normalized != line:
                 stats.fence_repairs += 1
             in_fence = True
-            fence_char = char
             result.append(normalized)
             continue
 
         if in_fence:
-            closing = re.match(rf"^{re.escape(fence_char)}{{3,}}\s*$", line)
-            if closing:
+            if i == fence_close:
                 in_fence = False
-                fence_char = ""
                 result.append(line)
                 continue
-            # Auto-close at clear block boundaries (headings)
-            if HEADING_RE.match(line):
-                result.append(fence_char * 3)
+            # A heading is a repair hint only if the fence truly has no closer.
+            if fence_close is None and HEADING_RE.match(line):
+                result.append(fence_marker)
                 stats.fence_repairs += 1
                 in_fence = False
-                fence_char = ""
                 # fall through to process this line normally
             else:
                 result.append(line)
@@ -291,7 +290,7 @@ def semantic_normalize(text: str, stats: Stats) -> str:
 
     # Repair unclosed fence
     if in_fence:
-        result.append("```")
+        result.append(fence_marker)
         stats.fence_repairs += 1
 
     return "\n".join(result)
